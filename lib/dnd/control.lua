@@ -2,6 +2,7 @@
 local M = {}
 local E = defines.events
 local prefix = script.mod_name .. "-dnd-"
+local BAND_HEIGHT = 7
 
 local function state(index)
   return storage.dnd and storage.dnd[index]
@@ -18,10 +19,6 @@ end
 
 local function paint(target, mode)
   if not target.ink then return end
-  local confirmed = mode=="confirmed"
-  if target.back and target.back.valid then
-    target.back.sprite = mode and prefix..(confirmed and "drop-track" or "track") or nil
-  end
   for _,pixel in ipairs(target.ink) do
     if pixel.valid then pixel.sprite = prefix .. (mode or "idle") end
   end
@@ -49,10 +46,12 @@ function M.cancel(index)
   if not s.press then return end
   local press = s.press
   s.press = nil
+  local handle = press.source.element
+  if press.was_toggled ~= nil and handle.valid then handle.toggled = press.was_toggled end
   accent(press.source, nil)
   if press.outside.valid then press.outside.destroy() end
   if press.refresh and press.refresh.valid then press.refresh.destroy() end
-  for _,target in pairs(press.allowed or {}) do paint(target, nil) end
+  for _,target in pairs(press.allowed or press.preview or {}) do paint(target, nil) end
 end
 
 function M.detach(index)
@@ -93,7 +92,7 @@ local function layout(target, scale)
   local ink = target.ink
   local unit = math.ceil(1/scale)
   for i=2,6 do
-    ink[i].style.size = {unit,math.max(unit,13-2*i)}
+    ink[i].style.size = {unit,math.min(BAND_HEIGHT,math.max(unit,13-2*i))}
   end
   ink[7].style.height = unit
 end
@@ -109,13 +108,12 @@ end
 -- An empty widget covers the entire drawing. The frame itself can miss hover.
 local function band(list)
   local zone = list.parent.add{type="frame",direction="horizontal",style=prefix.."band"}
-  zone.style.size = {list.width,11}
+  zone.style.size = {list.width,BAND_HEIGHT}
   zone.style.vertical_align = "center"
   local hit = zone.add{type="empty-widget",raise_hover_events=true}
-  hit.style.size = {list.width,11}
+  hit.style.size = {list.width,BAND_HEIGHT}
   hit.style.right_margin = -list.width
   local target = M.droppable(hit, {id=list.id,group=list.group,index=list.count+1})
-  target.back = M.backdrop(zone, list.width, 11)
   local ink = {}
   for i=1,7 do
     ink[i] = zone.add{type="sprite",sprite=prefix.."idle",ignored_by_interaction=true,
@@ -201,6 +199,22 @@ local function down(e)
                         math.ceil(p.display_resolution.height/p.display_scale)}
   s.root.bring_to_front()
   s.press = {source=source, outside=outside, tick=e.tick}
+  -- Factorio releases the visual pressed state when leaving a button.
+  if el.type=="button" or el.type=="sprite-button" then
+    s.press.was_toggled = el.toggled
+    el.toggled = true
+  end
+end
+
+local function light_targets(s, press)
+  local lit = {}
+  for key,target in pairs(s.targets) do
+    if target.group == press.source.group and available(target.element) then
+      lit[key] = target
+      paint(target, "active")
+    end
+  end
+  return lit
 end
 
 local function leave(e)
@@ -214,14 +228,12 @@ local function leave(e)
     press.released = e.tick
     return
   end
-  press.allowed = {}
-  accent(press.source, "source")
-  for key,target in pairs(s.targets) do
-    if target.group == press.source.group and available(target.element) then
-      press.allowed[key] = target
-      paint(target, "active")
-    end
+  press.allowed = light_targets(s, press)
+  for key,target in pairs(press.preview or {}) do
+    if not press.allowed[key] then paint(target, nil) end
   end
+  press.preview = nil
+  accent(press.source, "source")
 end
 
 local function hover(e)
@@ -261,6 +273,9 @@ local function tick(e, pulse, onMove)
         end
       elseif press.released then
         M.cancel(i)
+      elseif not press.allowed and not press.preview and e.tick-press.tick>=8 then
+        -- Visual feedback if capture delays leave. Only leave can enable drops.
+        press.preview = light_targets(s, press)
       elseif pulse and press.allowed then
         if press.refresh and press.refresh.valid then press.refresh.destroy() end
         local r = game.get_player(i).gui.screen.add{type="empty-widget",ignored_by_interaction=true}

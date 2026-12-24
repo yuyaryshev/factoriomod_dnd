@@ -1,7 +1,7 @@
 --- НИЖЕ НЕ СОГЛАСОВАНО ---
 # Минимальный пример подключения
 
-Готовый [мод с двумя списками](../../example/dnd-example/control.lua) собирается командой `python tools/package.py`. В архив `.lab/dist/dnd-example_0.2.0.zip` библиотека попадает автоматически. Профиль для проверки описан в [протоколе](../research.md).
+Готовый [мод с двумя списками](../../example/dnd-example/control.lua) собирается командой `python tools/package.py`. В архив `.lab/dist/dnd-example_0.2.1.zip` библиотека попадает автоматически. Профиль для проверки описан в [протоколе](../research.md).
 
 Ниже вариант для одного списка в новом моде с именем `my-mod`. Скопировать [lib/dnd](../../lib/dnd) в подкаталог `dnd`. Пример предполагает, что другие обработчики событий ещё не зарегистрированы.
 
@@ -29,8 +29,7 @@ local function draw(player)
   local list = dnd.sortable(rows, {id="queue", group="parts"})
   for _,id in ipairs(storage.orders[player.index]) do
     local row = rows.add{type="flow"}
-    local handle = row.add{type="button", caption="::"}
-    handle.style.size = {40,32}
+    local handle = row.add{type="button", style=script.mod_name.."-dnd-grip"}
     row.add{type="label", caption=id}
     dnd.item(list, {handle=handle, id=id, payload={part=id}})
   end

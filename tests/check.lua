@@ -23,7 +23,7 @@ local function run(p)
     local row=root.add{type="flow"}
     row.style.horizontal_spacing=0
     highlights[n]=dnd.backdrop(row,356,32)
-    handles[n]=row.add{type="button"}
+    handles[n]=row.add{type="button",style=prefix.."grip"}
     dnd.item(list,{handle=handles[n],id="id"..n,payload={n=n},highlight=highlights[n]})
   end
   dnd.sortable(root,{id="empty",group="g"})
@@ -33,8 +33,11 @@ local function run(p)
   for _,t in pairs(s.targets) do
     gaps[t.list=="a" and t.index or t.list]=t
   end
-  local function check_colors(active)
+  local function check_colors(active, preview)
     for n,back in ipairs(highlights) do
+      if handles[n].valid then
+        assert(handles[n].toggled == (s.press~=nil and handles[n]==s.press.source.element))
+      end
       if active and handles[n]==s.press.source.element then
         assert(back.sprite==prefix.."source")
       else
@@ -43,7 +46,7 @@ local function run(p)
     end
     for _,t in pairs(gaps) do
       for _,pixel in pairs(t.ink) do
-        assert(pixel.sprite==prefix..((active and t.group=="g") and "active" or "idle"))
+        assert(pixel.sprite==prefix..(((active or preview) and t.group=="g") and "active" or "idle"))
       end
     end
   end
@@ -83,6 +86,21 @@ local function run(p)
   fire(E.on_gui_hover,handles[1])
   fire(E.on_gui_leave,handles[1])
   assert(not s.press)
+  fire(E.on_gui_hover,handles[1])
+  fire(prefix.."down",handles[1])
+  h[E.on_tick]{tick=game.tick+8}
+  check_colors(false,true)
+  assert(not s.press.allowed)
+  fire(E.on_gui_hover,gaps[4].element)
+  fire(E.on_gui_click,handles[1])
+  assert(not s.press and #calls==0)
+  check_colors(false)
+  handles[1].toggled=true
+  fire(E.on_gui_hover,handles[1])
+  fire(prefix.."down",handles[1])
+  fire(prefix.."cancel")
+  assert(handles[1].toggled)
+  handles[1].toggled=false
   drop(2,2,nil)
   drop(2,3,nil)
   drop(1,5,4)

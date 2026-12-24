@@ -17,8 +17,7 @@ local function draw(frame, model)
       row.style.vertical_align="center"
       row.style.horizontal_spacing=0
       local highlight=dnd.backdrop(row,356,32)
-      local handle = row.add{type="button",caption="::",name="grip"}
-      handle.style.size={40,32}
+      local handle = row.add{type="button",name="grip",style="dnd-example-dnd-grip"}
       row.add{type="sprite",sprite="item/"..part}.style.left_margin=4
       row.add{type="label",caption={"item-name."..part}}.style.left_margin=4
       dnd.item(list,{handle=handle,id=part,payload={part=part},highlight=highlight})

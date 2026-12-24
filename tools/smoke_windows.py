@@ -95,8 +95,8 @@ def exercise(proc, log, mode, scale):
             raise RuntimeError("Probe did not hit expected controls")
     elif scale != 1:
         first, last, top, bottom = {
-            .75: (196, 316, 176, 336),
-            1.25: (239, 396, 213, 425),
+            .75: (193, 304, 174, 322),
+            1.25: (235, 379, 211, 403),
         }[scale]
         drag(207, first, 320, bottom)
         drag(207, last, 320, top)
@@ -104,20 +104,20 @@ def exercise(proc, log, mode, scale):
                 or '2 queue 4 -> queue 1' not in read()):
             raise RuntimeError("Scaled first/last moves failed")
     else:
-        click(210, 215)
-        drag(210, 260, 321, 238)
-        drag(210, 260, 321, 281)
-        drag(210, 217, 670, 310)
-        drag(210, 217, 321, 259)
-        drag(210, 217, 321, 324, cancel=True)
-        drag(210, 217, 325, 281, extra=(320, 324))
+        click(210, 213)
+        drag(210, 252, 321, 232)
+        drag(210, 252, 321, 271)
+        drag(210, 213, 670, 310)
+        drag(210, 213, 321, 252)
+        drag(210, 213, 321, 310, cancel=True)
+        drag(210, 213, 325, 271, extra=(320, 310))
         if 'DND move' in read():
             raise RuntimeError("Unexpected move on cancellation or adjacent drop")
         for n, (start, x, y, expected) in enumerate([
-            (217, 546, 371, 'queue 1 -> queue 4'),
-            (346, 194, 191, 'queue 4 -> queue 1'),
-            (260, 300, 413, 'queue 2 -> reserve 1'),
-            (390, 340, 238, 'reserve 1 -> queue 2'),
+            (213, 546, 352, 'queue 1 -> queue 4'),
+            (330, 194, 190, 'queue 4 -> queue 1'),
+            (252, 300, 390, 'queue 2 -> reserve 1'),
+            (371, 340, 232, 'reserve 1 -> queue 2'),
         ], 1):
             drag(210, start, x, y)
             if read().count('DND move') != n or f'DND move {n} {expected}' not in read():
