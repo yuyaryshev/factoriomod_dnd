@@ -1,0 +1,230 @@
+-- Host owns the model, the screen frame and script.on_event registrations.
+local M = {}
+local E = defines.events
+local prefix = script.mod_name .. "-dnd-"
+
+local function state(index)
+  return storage.dnd and storage.dnd[index]
+end
+
+local function available(el)
+  if not el.valid then return false end
+  while el do
+    if not el.visible or not el.enabled then return false end
+    el = el.parent
+  end
+  return true
+end
+
+local function paint(target, active)
+  if not target.ink then return end
+  for _,pixel in ipairs(target.ink) do
+    if pixel.valid then pixel.sprite = prefix .. (active and "active" or "idle") end
+  end
+end
+
+function M.cancel(index)
+  local s = state(index)
+  if not s or not s.press then return end
+  local press = s.press
+  s.press = nil
+  if press.outside.valid then press.outside.destroy() end
+  if press.refresh and press.refresh.valid then press.refresh.destroy() end
+  for _,target in pairs(press.allowed or {}) do paint(target, false) end
+end
+
+function M.detach(index)
+  M.cancel(index)
+  if storage.dnd then storage.dnd[index] = nil end
+end
+
+function M.attach(root)
+  local index = root.player_index
+  assert(root.type=="frame" and root.parent==game.get_player(index).gui.screen,
+         "expected a screen frame")
+  M.detach(index)
+  storage.dnd = storage.dnd or {}
+  storage.dnd[index] = {root=root, handles={}, targets={}}
+end
+
+local function register(el, options, key)
+  local s = assert(state(el.player_index), "call attach before registration")
+  assert(options.id and options.group and options.index, "missing id, group or index")
+  el.raise_hover_events = true
+  local entry = {element=el, id=options.id, group=options.group, index=options.index,
+                 payload=options.payload, list=options.list or options.id}
+  s[key][el.index] = entry
+  return entry
+end
+
+function M.draggable(handle, options)
+  return register(handle, options, "handles")
+end
+
+function M.droppable(zone, options)
+  return register(zone, options, "targets")
+end
+
+-- Factorio truncates a 1-unit sprite to zero pixels below 100% UI scale.
+local function layout(target, scale)
+  local ink = target.ink
+  local unit = math.ceil(1/scale)
+  for i=2,6 do
+    ink[i].style.size = {unit,math.max(unit,13-2*i)}
+  end
+  ink[7].style.height = unit
+end
+
+-- An empty widget covers the entire drawing. The frame itself can miss hover.
+local function band(list)
+  local zone = list.parent.add{type="frame",direction="horizontal",style=prefix.."band"}
+  zone.style.size = {list.width,11}
+  zone.style.vertical_align = "center"
+  local hit = zone.add{type="empty-widget",raise_hover_events=true}
+  hit.style.size = {list.width,11}
+  hit.style.right_margin = -list.width
+  local target = M.droppable(hit, {id=list.id,group=list.group,index=list.count+1})
+  local ink = {}
+  for i=1,7 do
+    ink[i] = zone.add{type="sprite",sprite=prefix.."idle",ignored_by_interaction=true,
+                      resize_to_sprite=false}
+    ink[i].style.stretch_image_to_widget_size = true
+  end
+  ink[1].style.size = {6,3}
+  ink[1].style.left_margin = 2
+  ink[7].style.left_margin = 3
+  ink[7].style.horizontally_stretchable = true
+  target.ink = ink
+  layout(target, game.get_player(zone.player_index).display_scale)
+end
+
+function M.sortable(parent, options)
+  local list = {parent=parent, id=options.id, group=options.group or options.id,
+                width=options.width or 356, count=0}
+  assert(list.width >= 24, "band width must be at least 24")
+  band(list)
+  return list
+end
+
+function M.item(list, options)
+  list.count = list.count+1
+  M.draggable(options.handle, {id=options.id, list=list.id, group=list.group,
+              payload=options.payload, index=list.count})
+  band(list)
+end
+
+-- Gap indices are 1..N+1 before removal. toIndex is after removal.
+local function move(index, source, target)
+  local from,to = source.index,target.index
+  if source.list == target.list then
+    if to > from then to = to-1 end
+    if to == from then return end
+  end
+  return {player_index=index, source=source.list, target=target.list, group=source.group,
+          id=source.id, payload=source.payload, fromIndex=from, toIndex=to}
+end
+
+local function watch(el)
+  if el.ignored_by_interaction then return end
+  el.raise_hover_events = true
+  for _,child in pairs(el.children) do watch(child) end
+end
+
+local function down(e)
+  local i,el = e.player_index,e.element
+  local s = state(i)
+  if not s then return end
+  M.cancel(i)
+  if not (el and el.valid and s.root.valid) then return end
+  local source = s.handles[el.index]
+  if not (source and source.element==el and s.hover==el and available(el)) then return end
+  -- Cover gaps outside the host without moving any of its children.
+  watch(s.root)
+  local p = game.get_player(i)
+  local outside = p.gui.screen.add{type="empty-widget",raise_hover_events=true}
+  outside.location = {0,0}
+  outside.style.size = {math.ceil(p.display_resolution.width/p.display_scale),
+                        math.ceil(p.display_resolution.height/p.display_scale)}
+  s.root.bring_to_front()
+  s.press = {source=source, outside=outside, tick=e.tick}
+end
+
+local function leave(e)
+  local s = state(e.player_index)
+  if not s then return end
+  if s.hover == e.element then s.hover=nil end
+  local press = s.press
+  if not press or press.source.element ~= e.element then return end
+  if press.allowed then
+    -- A second leave can be the only signal over a non-interactive gap.
+    press.released = e.tick
+    return
+  end
+  press.allowed = {}
+  for key,target in pairs(s.targets) do
+    if target.group == press.source.group and available(target.element) then
+      press.allowed[key] = target
+      paint(target, true)
+    end
+  end
+end
+
+local function hover(e, onMove)
+  local i,el = e.player_index,e.element
+  local s = state(i)
+  if not s or not el.valid then return end
+  s.hover = s.handles[el.index] and el or nil
+  local press = s.press
+  if not (press and press.allowed) then return end
+  -- 2.1.28 button capture: first destination hover is a release candidate.
+  -- Clear first, including when callback code immediately destroys the GUI.
+  local target = press.allowed[el.index]
+  M.cancel(i)
+  if target and target.element==el and available(el) and available(press.source.element) then
+    local event = move(i, press.source, target)
+    if event then onMove(event) end
+  end
+end
+
+local function tick(e, pulse)
+  for i,s in pairs(storage.dnd or {}) do
+    local press = s.press
+    if not s.root.valid then
+      M.detach(i)
+    elseif press then
+      if press.released or not available(press.source.element) or e.tick-press.tick > 1800 then
+        M.cancel(i)
+      elseif pulse and press.allowed then
+        if press.refresh and press.refresh.valid then press.refresh.destroy() end
+        local r = game.get_player(i).gui.screen.add{type="empty-widget",ignored_by_interaction=true}
+        r.location = {-100,-100}
+        r.style.size = {1,1}
+        press.refresh = r
+      end
+    end
+  end
+end
+
+function M.handlers(onMove, options)
+  local function cancel(e) M.cancel(e.player_index) end
+  return {
+    [prefix.."down"]=down, [prefix.."cancel"]=cancel,
+    [E.on_gui_hover]=function(e) hover(e,onMove) end,
+    [E.on_gui_leave]=leave, [E.on_gui_click]=cancel,
+    [E.on_gui_closed]=cancel, [E.on_player_left_game]=cancel,
+    [E.on_player_removed]=function(e) M.detach(e.player_index) end,
+    [E.on_player_display_resolution_changed]=cancel,
+    [E.on_player_display_scale_changed]=function(e)
+      cancel(e)
+      local s = state(e.player_index)
+      if not s then return end
+      local scale = game.get_player(e.player_index).display_scale
+      for _,target in pairs(s.targets) do
+        if target.ink and target.element.valid then layout(target,scale) end
+      end
+    end,
+    [E.on_tick]=function(e) tick(e,options and options.pulse) end
+  }
+end
+
+return M
