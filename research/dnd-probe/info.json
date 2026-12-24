@@ -1,0 +1,8 @@
+{
+  "name": "dnd-probe",
+  "version": "0.1.0",
+  "title": "DnD input probe",
+  "author": "factoriomod_dnd",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.28"]
+}
