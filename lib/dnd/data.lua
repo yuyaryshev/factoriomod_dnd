@@ -7,6 +7,11 @@ return function(prefix)
   end
   pixel("-dnd-idle", {91,91,91})
   pixel("-dnd-active", {1,0.8275,0.29})
+  pixel("-dnd-confirmed", {1,1,1})
+  pixel("-dnd-track", {66,54,32})
+  pixel("-dnd-drop-track", {55,80,94})
+  pixel("-dnd-source", {93,70,31})
+  pixel("-dnd-arrival", {48,78,86})
   data.raw["gui-style"].default[prefix.."-dnd-band"] = {
     type="frame_style", padding=0,
     horizontal_flow_style={type="horizontal_flow_style",horizontal_spacing=0,vertical_align="center"},

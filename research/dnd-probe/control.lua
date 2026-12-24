@@ -42,6 +42,8 @@ local function build(p)
   local zone
   for i=1,9 do
     local z = add(pane, "button", "zone"..i, "---- "..i.." ----", 356,24)
+    z.style="dnd_probe_native"
+    z.style.size={356,24}
     if i==1 then zone=z end
     local row = pane.add{type="flow", name="row"..i, raise_hover_events=true}
     local kind = i%2==1 and "button" or "label"

@@ -16,21 +16,43 @@ local function available(el)
   return true
 end
 
-local function paint(target, active)
+local function paint(target, mode)
   if not target.ink then return end
-  for _,pixel in ipairs(target.ink) do
-    if pixel.valid then pixel.sprite = prefix .. (active and "active" or "idle") end
+  local confirmed = mode=="confirmed"
+  if target.back and target.back.valid then
+    target.back.sprite = mode and prefix..(confirmed and "drop-track" or "track") or nil
   end
+  for _,pixel in ipairs(target.ink) do
+    if pixel.valid then pixel.sprite = prefix .. (mode or "idle") end
+  end
+end
+
+-- A dedicated decorative sprite can tint the row without changing its layout.
+local function accent(item, name)
+  if item and item.highlight and item.highlight.valid then
+    item.highlight.sprite = name and prefix..name or nil
+  end
+end
+
+local function clear_confirmation(s)
+  local flash = s.flash
+  if not flash then return end
+  paint(flash.target, nil)
+  accent(flash.item, nil)
+  s.flash = nil
 end
 
 function M.cancel(index)
   local s = state(index)
-  if not s or not s.press then return end
+  if not s then return end
+  clear_confirmation(s)
+  if not s.press then return end
   local press = s.press
   s.press = nil
+  accent(press.source, nil)
   if press.outside.valid then press.outside.destroy() end
   if press.refresh and press.refresh.valid then press.refresh.destroy() end
-  for _,target in pairs(press.allowed or {}) do paint(target, false) end
+  for _,target in pairs(press.allowed or {}) do paint(target, nil) end
 end
 
 function M.detach(index)
@@ -52,6 +74,7 @@ local function register(el, options, key)
   assert(options.id and options.group and options.index, "missing id, group or index")
   el.raise_hover_events = true
   local entry = {element=el, id=options.id, group=options.group, index=options.index,
+                 highlight=options.highlight,
                  payload=options.payload, list=options.list or options.id}
   s[key][el.index] = entry
   return entry
@@ -75,6 +98,14 @@ local function layout(target, scale)
   ink[7].style.height = unit
 end
 
+function M.backdrop(parent, width, height)
+  local back = parent.add{type="sprite",ignored_by_interaction=true,resize_to_sprite=false}
+  back.style.size = {width,height}
+  back.style.right_margin = -width
+  back.style.stretch_image_to_widget_size = true
+  return back
+end
+
 -- An empty widget covers the entire drawing. The frame itself can miss hover.
 local function band(list)
   local zone = list.parent.add{type="frame",direction="horizontal",style=prefix.."band"}
@@ -84,6 +115,7 @@ local function band(list)
   hit.style.size = {list.width,11}
   hit.style.right_margin = -list.width
   local target = M.droppable(hit, {id=list.id,group=list.group,index=list.count+1})
+  target.back = M.backdrop(zone, list.width, 11)
   local ink = {}
   for i=1,7 do
     ink[i] = zone.add{type="sprite",sprite=prefix.."idle",ignored_by_interaction=true,
@@ -109,8 +141,30 @@ end
 function M.item(list, options)
   list.count = list.count+1
   M.draggable(options.handle, {id=options.id, list=list.id, group=list.group,
-              payload=options.payload, index=list.count})
+              payload=options.payload, highlight=options.highlight, index=list.count})
   band(list)
+end
+
+-- Called by the host after it has applied the move and rebuilt its controls.
+function M.confirm(e)
+  local s = state(e.player_index)
+  if not s or s.press then return end
+  clear_confirmation(s)
+  local gap = e.toIndex
+  if e.source==e.target and e.fromIndex<e.toIndex then gap=gap+1 end
+  local item
+  for _,h in pairs(s.handles) do
+    if h.list==e.target and h.id==e.id and h.index==e.toIndex then item=h break end
+  end
+  if not item then return end
+  for _,t in pairs(s.targets) do
+    if t.list==e.target and t.index==gap and t.ink then
+      paint(t, "confirmed")
+      accent(item, "arrival")
+      s.flash = {target=t, item=item, expires=game.tick+42}
+      return
+    end
+  end
 end
 
 -- Gap indices are 1..N+1 before removal. toIndex is after removal.
@@ -161,10 +215,11 @@ local function leave(e)
     return
   end
   press.allowed = {}
+  accent(press.source, "source")
   for key,target in pairs(s.targets) do
     if target.group == press.source.group and available(target.element) then
       press.allowed[key] = target
-      paint(target, true)
+      paint(target, "active")
     end
   end
 end
@@ -190,6 +245,7 @@ end
 local function tick(e, pulse, onMove)
   for i,s in pairs(storage.dnd or {}) do
     local press = s.press
+    if s.flash and e.tick>=s.flash.expires then clear_confirmation(s) end
     if not s.root.valid then
       M.detach(i)
     elseif press then

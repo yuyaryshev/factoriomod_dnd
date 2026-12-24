@@ -18,10 +18,13 @@ local function run(p)
   local root = p.gui.screen.add{type="frame",direction="vertical"}
   dnd.attach(root)
   local list = dnd.sortable(root,{id="a",group="g"})
-  local handles = {}
+  local handles,highlights = {},{}
   for n=1,4 do
-    handles[n]=root.add{type="button"}
-    dnd.item(list,{handle=handles[n],id="id"..n,payload={n=n}})
+    local row=root.add{type="flow"}
+    row.style.horizontal_spacing=0
+    highlights[n]=dnd.backdrop(row,356,32)
+    handles[n]=row.add{type="button"}
+    dnd.item(list,{handle=handles[n],id="id"..n,payload={n=n},highlight=highlights[n]})
   end
   dnd.sortable(root,{id="empty",group="g"})
   dnd.sortable(root,{id="other",group="x"})
@@ -31,6 +34,13 @@ local function run(p)
     gaps[t.list=="a" and t.index or t.list]=t
   end
   local function check_colors(active)
+    for n,back in ipairs(highlights) do
+      if active and handles[n]==s.press.source.element then
+        assert(back.sprite==prefix.."source")
+      else
+        assert(not back.sprite or back.sprite=="")
+      end
+    end
     for _,t in pairs(gaps) do
       for _,pixel in pairs(t.ink) do
         assert(pixel.sprite==prefix..((active and t.group=="g") and "active" or "idle"))
@@ -81,6 +91,17 @@ local function run(p)
   drop(2,4,3)
   drop(3,"empty",1)
   drop(1,"other",nil)
+  -- Stand in for the post-rebuild GUI. The moved row is now at index 3.
+  local done={player_index=i,source="a",target="a",fromIndex=1,toIndex=3,id="id3"}
+  dnd.confirm(done)
+  assert(highlights[3].sprite==prefix.."arrival")
+  assert(gaps[4].ink[7].sprite==prefix.."confirmed")
+  assert(gaps[3].ink[7].sprite==prefix.."idle")
+  h[E.on_tick]{tick=game.tick+42}
+  check_colors(false)
+  done.fromIndex=4
+  dnd.confirm(done)
+  assert(gaps[3].ink[7].sprite==prefix.."confirmed")
   begin(1)
   fire(E.on_gui_hover,gaps[3].element)
   fire(E.on_gui_hover,gaps[4].element)

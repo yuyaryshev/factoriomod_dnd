@@ -15,11 +15,13 @@ local function draw(frame, model)
     for _,part in ipairs(model[id]) do
       local row = rows.add{type="flow",direction="horizontal"}
       row.style.vertical_align="center"
+      row.style.horizontal_spacing=0
+      local highlight=dnd.backdrop(row,356,32)
       local handle = row.add{type="button",caption="::",name="grip"}
       handle.style.size={40,32}
-      row.add{type="sprite",sprite="item/"..part}
-      row.add{type="label",caption={"item-name."..part}}
-      dnd.item(list,{handle=handle,id=part,payload={part=part}})
+      row.add{type="sprite",sprite="item/"..part}.style.left_margin=4
+      row.add{type="label",caption={"item-name."..part}}.style.left_margin=4
+      dnd.item(list,{handle=handle,id=part,payload={part=part},highlight=highlight})
     end
   end
   frame.status.caption={"dnd.status",model.moves,model.last or {"dnd.hint"}}
@@ -67,6 +69,7 @@ local function onMove(e)
   log(("DND move %d %s %d -> %s %d %s"):format(
       model.moves,e.source,e.fromIndex,e.target,e.toIndex,part))
   draw(game.get_player(e.player_index).gui.screen.dnd_demo,model)
+  dnd.confirm(e)
 end
 
 local handlers=dnd.handlers(onMove,{pulse=true})
