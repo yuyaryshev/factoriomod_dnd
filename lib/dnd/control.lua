@@ -169,30 +169,41 @@ local function leave(e)
   end
 end
 
-local function hover(e, onMove)
+local function hover(e)
   local i,el = e.player_index,e.element
   local s = state(i)
   if not s or not el.valid then return end
   s.hover = s.handles[el.index] and el or nil
   local press = s.press
   if not (press and press.allowed) then return end
-  -- 2.1.28 button capture: first destination hover is a release candidate.
-  -- Clear first, including when callback code immediately destroys the GUI.
+  -- A second motion can report two destinations in the same tick before
+  -- release. Discard ambiguous input instead of committing the first hit.
   local target = press.allowed[el.index]
-  M.cancel(i)
-  if target and target.element==el and available(el) and available(press.source.element) then
-    local event = move(i, press.source, target)
-    if event then onMove(event) end
+  if not target or target.element~=el or (press.pending and press.pending~=target) then
+    M.cancel(i)
+    return
   end
+  press.pending = target
+  if press.outside.valid then press.outside.destroy() end
 end
 
-local function tick(e, pulse)
+local function tick(e, pulse, onMove)
   for i,s in pairs(storage.dnd or {}) do
     local press = s.press
     if not s.root.valid then
       M.detach(i)
     elseif press then
-      if press.released or not available(press.source.element) or e.tick-press.tick > 1800 then
+      if not available(press.source.element) or e.tick-press.tick > 1800 then
+        M.cancel(i)
+      elseif press.pending then
+        local target = press.pending
+        -- Clear first. The callback may destroy and rebuild the entire list.
+        M.cancel(i)
+        if available(target.element) then
+          local event = move(i, press.source, target)
+          if event then onMove(event) end
+        end
+      elseif press.released then
         M.cancel(i)
       elseif pulse and press.allowed then
         if press.refresh and press.refresh.valid then press.refresh.destroy() end
@@ -209,7 +220,7 @@ function M.handlers(onMove, options)
   local function cancel(e) M.cancel(e.player_index) end
   return {
     [prefix.."down"]=down, [prefix.."cancel"]=cancel,
-    [E.on_gui_hover]=function(e) hover(e,onMove) end,
+    [E.on_gui_hover]=hover,
     [E.on_gui_leave]=leave, [E.on_gui_click]=cancel,
     [E.on_gui_closed]=cancel, [E.on_player_left_game]=cancel,
     [E.on_player_removed]=function(e) M.detach(e.player_index) end,
@@ -223,7 +234,7 @@ function M.handlers(onMove, options)
         if target.ink and target.element.valid then layout(target,scale) end
       end
     end,
-    [E.on_tick]=function(e) tick(e,options and options.pulse) end
+    [E.on_tick]=function(e) tick(e,options and options.pulse,onMove) end
   }
 end
 

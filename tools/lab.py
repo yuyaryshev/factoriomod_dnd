@@ -5,11 +5,12 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare(exe, version, mode, scale):
+def prepare(exe, version, mode, scale, packed=False):
     install = exe.parents[2]
     data = install / 'data'
     build = subprocess.check_output([exe, '--version'], text=True).splitlines()[0]
@@ -42,9 +43,16 @@ full-screen=false
     mods = profile/'mods'
     name = 'dnd-probe' if mode=='probe' else 'dnd-example'
     src = ROOT/('research' if mode=='probe' else 'example')/name
-    shutil.copytree(src, mods/name)
-    if mode!='probe':
-        shutil.copytree(ROOT/'lib'/'dnd', mods/name/'dnd')
+    if packed:
+        mods.mkdir()
+        revision = json.loads((src/'info.json').read_text(encoding='utf8'))['version']
+        shutil.copy2(ROOT/'.lab'/'dist'/f'{name}_{revision}.zip', mods)
+    else:
+        shutil.copytree(src, mods/name)
+        if mode!='probe':
+            shutil.copytree(ROOT/'lib'/'dnd', mods/name/'dnd')
+    if mode=='check':
+        shutil.copyfile(ROOT/'tests'/'check.lua', mods/name/'control.lua')
     entries = [{'name': m, 'enabled': m in ('base', name)} for m in
                ['base', 'quality', 'elevated-rails', 'space-age', name]]
     (mods/'mod-list.json').write_text(json.dumps({'mods': entries}), encoding='utf8')
@@ -52,12 +60,40 @@ full-screen=false
                      '--window-size', '1280x900', '--load-scenario', 'dnd']
 
 
+def check(folder, command):
+    # A GUI player is required. Stop only the process created for this run.
+    output = folder / 'check.log'
+    with output.open('wb') as stream:
+        proc = subprocess.Popen(command, cwd=folder, stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                log = output.read_text(encoding='utf8', errors='replace')
+                if 'DND-CHECK PASS' in log:
+                    print(next(line for line in log.splitlines() if 'DND-CHECK PASS' in line))
+                    return
+                if proc.poll() is not None or 'Error ' in log or 'Failed to load' in log:
+                    break
+                time.sleep(0.25)
+            raise SystemExit(f'Check failed or timed out. See {output}')
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait()
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('exe', type=Path)
-    parser.add_argument('mode', choices=['probe', 'example'])
+    parser.add_argument('mode', choices=['probe', 'example', 'check'])
     parser.add_argument('--version', default='2.1.38')
     parser.add_argument('--scale', type=float, default=1)
+    parser.add_argument('--zip', action='store_true', help='Use archives built by package.py')
     args = parser.parse_args()
-    folder, command = prepare(args.exe.resolve(), args.version, args.mode, args.scale)
-    raise SystemExit(subprocess.call(command, cwd=folder))
+    if args.zip and args.mode=='check':
+        parser.error('check requires the unpacked test harness')
+    folder, command = prepare(args.exe.resolve(), args.version, args.mode, args.scale, args.zip)
+    if args.mode == 'check':
+        check(folder, command)
+    else:
+        raise SystemExit(subprocess.call(command, cwd=folder))

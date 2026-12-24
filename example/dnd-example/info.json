@@ -1,0 +1,8 @@
+{
+  "name": "dnd-example",
+  "version": "0.1.0",
+  "title": "DnD sortable list",
+  "author": "factoriomod_dnd",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.28"]
+}
