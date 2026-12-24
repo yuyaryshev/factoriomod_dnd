@@ -1,0 +1,16 @@
+DND-CHECK PASS moves=5
+DND-CHECK PASS doc-example Copper,Steel,Iron
+
+LAB ready scale=1 width=1280
+DND move 1 queue 1 -> queue 4 iron-plate
+DND move 2 queue 4 -> queue 1 iron-plate
+DND move 3 queue 2 -> reserve 1 copper-plate
+DND move 4 reserve 1 -> queue 2 copper-plate
+
+LAB ready scale=0.75 width=1280
+DND move 1 queue 1 -> queue 4 iron-plate
+DND move 2 queue 4 -> queue 1 iron-plate
+
+LAB ready scale=1.25 width=1280
+DND move 1 queue 1 -> queue 4 iron-plate
+DND move 2 queue 4 -> queue 1 iron-plate
