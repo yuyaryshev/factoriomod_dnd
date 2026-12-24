@@ -45,11 +45,14 @@ local function run(p)
       end
     end
     for _,t in pairs(gaps) do
+      local lit = (active or preview) and t.group=="g"
+      assert((t.rule.sprite or "") == (lit and "" or prefix.."idle"))
       for _,pixel in pairs(t.ink) do
-        assert(pixel.sprite==prefix..(((active or preview) and t.group=="g") and "active" or "idle"))
+        assert((pixel.sprite or "") == (lit and prefix.."active" or ""))
       end
     end
   end
+  check_colors(false)
   local function begin(n)
     local handle=handles[n]
     fire(E.on_gui_hover,handle)
@@ -114,7 +117,8 @@ local function run(p)
   dnd.confirm(done)
   assert(highlights[3].sprite==prefix.."arrival")
   assert(gaps[4].ink[7].sprite==prefix.."confirmed")
-  assert(gaps[3].ink[7].sprite==prefix.."idle")
+  assert(gaps[3].rule.sprite==prefix.."idle")
+  assert((gaps[4].rule.sprite or "")=="")
   h[E.on_tick]{tick=game.tick+42}
   check_colors(false)
   done.fromIndex=4

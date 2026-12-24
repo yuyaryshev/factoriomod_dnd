@@ -19,8 +19,17 @@ end
 
 local function paint(target, mode)
   if not target.ink then return end
-  for _,pixel in ipairs(target.ink) do
-    if pixel.valid then pixel.sprite = prefix .. (mode or "idle") end
+  -- Swap only sprites. The full-width rule and arrow keep their layout slots.
+  local rule = target.rule
+  if rule and rule.valid then
+    if mode then rule.sprite=nil else rule.sprite=prefix.."idle" end
+  end
+  for i,pixel in ipairs(target.ink) do
+    if pixel.valid then
+      if mode then pixel.sprite = prefix..mode
+      elseif not rule and i==7 then pixel.sprite = prefix.."idle" -- existing 0.2.1 GUI
+      else pixel.sprite = nil end
+    end
   end
 end
 
@@ -95,6 +104,7 @@ local function layout(target, scale)
     ink[i].style.size = {unit,math.min(BAND_HEIGHT,math.max(unit,13-2*i))}
   end
   ink[7].style.height = unit
+  if target.rule then target.rule.style.height = unit end
 end
 
 function M.backdrop(parent, width, height)
@@ -114,9 +124,11 @@ local function band(list)
   hit.style.size = {list.width,BAND_HEIGHT}
   hit.style.right_margin = -list.width
   local target = M.droppable(hit, {id=list.id,group=list.group,index=list.count+1})
+  target.rule = M.backdrop(zone, list.width, 1)
+  target.rule.sprite = prefix.."idle"
   local ink = {}
   for i=1,7 do
-    ink[i] = zone.add{type="sprite",sprite=prefix.."idle",ignored_by_interaction=true,
+    ink[i] = zone.add{type="sprite",ignored_by_interaction=true,
                       resize_to_sprite=false}
     ink[i].style.stretch_image_to_widget_size = true
   end

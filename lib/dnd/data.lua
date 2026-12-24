@@ -5,7 +5,7 @@ return function(prefix)
       filename="__core__/graphics/white-square.png", size=10, tint=tint,
       flags={"gui-icon"}}}
   end
-  -- Darken the host's own background only where the arrow and rule are drawn.
+  -- Idle separators darken only the line itself.
   pixel("-dnd-idle", {0,0,0,0.4})
   pixel("-dnd-active", {1,0.8275,0.29})
   pixel("-dnd-confirmed", {1,1,1})
